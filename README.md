@@ -12,7 +12,51 @@ cd verifiable-agent-memory
 npm test
 ```
 
-Runs the full **21-vector adversarial benchmark** (`test/adversarial-bench.test.mjs`) proving `v1.0.0` breaks on the live exploit suite while `v1.3.0` fails closed on every single vector.
+Runs the full test suite: the **21-vector adversarial benchmark** (`test/adversarial-bench.test.mjs`) proving `v1.0.0` breaks on the live exploit suite while `v1.3.0` fails closed on every single vector, a **unit suite** (`test/unit.test.mjs`) pinning the public API's everyday behavior, and an **MCP smoke test** (`test/mcp-smoke.test.mjs`) that spawns the MCP server below and drives it over stdio.
+
+## Tests
+
+| File | What it pins |
+|---|---|
+| `test/adversarial-bench.test.mjs` | Before/after attack proof: `v1.0.0` (kept in `test/v1-baseline-vulnerable.mjs`) breaks, `v1.3.0` holds — spend-cap drain, RBAC, tombstones, path fence, type coercion |
+| `test/unit.test.mjs` | Public API behavior: canonical JSON + SHA-256 vectors, sign/verify round-trips, exact BigInt money parsing, fact append/retrieval, duplicate and malformed-record rejection, hash-chain tamper detection (`ENTRY_HASH_TAMPER`, `SIGNATURE_INVALID`), bitemporal `queryAsOf` (world-time vs knowledge-time), revocation/supersede semantics, mandate-gate allow/deny codes, receipt + receipt-chain verification, pre-filter and path-fence outcomes |
+| `test/mcp-smoke.test.mjs` | The MCP server as a real client sees it: `initialize`, `tools/list`, and `tools/call` round-trips against the live ledger |
+
+## MCP server
+
+`bin/verifiable-memory-mcp.mjs` is a zero-dependency [Model Context Protocol](https://modelcontextprotocol.io) server (JSON-RPC 2.0 over stdio) that exposes the library itself — every tool calls the real API in `src/index.mjs`, nothing is stubbed.
+
+```bash
+node bin/verifiable-memory-mcp.mjs            # in-memory ledger (default)
+node bin/verifiable-memory-mcp.mjs --store ./ledger-store.json
+```
+
+Also registered as the package's `verifiable-memory-mcp` bin and as `npm run mcp`. By default the ledger lives in memory and resets on exit. With `--store <path>` (or `VAM_STORE_PATH`), ledger entries and the server signer's keypair persist to that JSON file (mode `0600` — it contains a private key; a restarted server re-verifies the stored chain before serving). The server asserts facts as signer `mcp-server` (role `auditor`; override with `VAM_SIGNER_ID` / `VAM_SIGNER_ROLE`). The mandate gate's owner/gate keys are per-session and are not persisted.
+
+Tools:
+
+| Tool | Calls |
+|---|---|
+| `assert_fact` | `BiTemporalVerifiableLedger.assertFact` |
+| `supersede_fact` | `BiTemporalVerifiableLedger.supersedeFact` |
+| `revoke_fact` | `BiTemporalVerifiableLedger.revokeFact` |
+| `query_facts` | `BiTemporalVerifiableLedger.queryAsOf` (bitemporal) |
+| `check_revocation` | `computeClaimKey` + `checkRevocationTombstone` |
+| `verify_chain` | `BiTemporalVerifiableLedger.verifyChainOffline` |
+| `get_server_info` | Session signer/owner/gate public keys (PEM) + counts |
+| `issue_mandate` | `CommerceMandateGate.issueMandate` (server signs as owner) |
+| `authorize_action` | `CommerceMandateGate.authorizeAction` |
+| `verify_receipt` | `CommerceMandateGate.verifyReceiptOffline` |
+| `verify_receipt_chain` | `CommerceMandateGate.verifyReceiptChainOffline` |
+
+Example — append a fact (one JSON-RPC message per line on stdin):
+
+```json
+{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"example","version":"0"}}}
+{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"assert_fact","arguments":{"factId":"f1","subject":"org","predicate":"status","object":"Active","validAtMs":1766000000000}}}
+```
+
+The `tools/call` response wraps the signed ledger record (`seq`, `prev_hash`, `entry_hash`, `signature`, …) as JSON text in `result.content[0].text`. Library errors (duplicate fact id, tombstoned claim, bad timestamp) come back as tool results with `isError: true`; unknown tools and methods are JSON-RPC errors (`-32602` / `-32601`).
 
 ## Adversarial Scorecard (`v1.0.0` vs `v1.3.0`)
 

@@ -8,7 +8,7 @@
     ".": "./src/index.mjs"
   },
   "scripts": {
-    "test": "node --test test/adversarial-bench.test.mjs"
+    "test": "node --test test/adversarial-bench.test.mjs test/unit.test.mjs"
   },
   "license": "MIT",
   "engines": {

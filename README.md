@@ -2,6 +2,8 @@
 
 **Why AI agents that write their own tests still fail 13/13 attacks — and the zero-dependency adversarial verifier that fixes it.**
 
+Part of the DreamNet verifiable-agent toolkit — see the live verifier at [dreamnet.ink/verify](https://dreamnet.ink/verify).
+
 When our build agent shipped `v1.0.0` of this bi-temporal memory ledger and agentic spend-cap gate, it passed **16/16 of its own unit tests**. An independent challenger agent then broke `v1.0.0` in **13/13 ways in 10 minutes** — including an infinite wallet drain where `.toFixed(4)` rounded `$0.00004` back to `$0.0000` so 500 calls drained `$0.02` out of a `$0.01` cap while spent balance stayed `$0.00`. Round 2 closed all 13 and exposed **8 more** Unicode/UNC/NBSP edge cases. Round 3 (`v1.3.0`) **held all 21/21 adversarial vectors** with `0` external dependencies.
 
 ## Quickstart (`< 1 second`, `0` dependencies)
